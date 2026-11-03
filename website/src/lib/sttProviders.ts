@@ -21,6 +21,8 @@ export const PROVIDER_APPLE = 'apple'
 export const PROVIDER_TRANSCRIBE = 'transcribe'
 /** Codex's experimental hosted voice transport, using its own ChatGPT login. */
 export const PROVIDER_CODEX = 'codex'
+/** The OpenAI-compatible server in `stt.openai_base_url`. Batch only. */
+export const PROVIDER_OPENAI = 'openai'
 
 /**
  * What the picker offers when the backend serves no provider list. `local` and
@@ -76,6 +78,7 @@ export const PROVIDER_LABEL_KEY: Record<string, string> = {
   apple: 'pages.settings.sttSettings.provider_apple',
   transcribe: 'pages.settings.sttSettings.provider_transcribe',
   codex: 'pages.settings.sttSettings.provider_codex',
+  openai: 'pages.settings.sttSettings.provider_openai',
   // No recogniser; also where the backend lands an unknown stored provider.
   off: 'pages.settings.sttSettings.provider_off',
 }
@@ -249,6 +252,25 @@ export const STREAM_ERROR_CODE_KEY: Record<string, string> = {
   duplex_no_permission: 'desktopAgent.panel.live_voice_no_permission',
   duplex_no_answer: 'desktopAgent.panel.live_voice_no_answer',
   duplex_account_waits: 'desktopAgent.panel.live_voice_account_waits',
+}
+
+/**
+ * Catalog KEY for each reason an `openai` server failed a recorded clip, from the
+ * `code` of a failed `POST /api/stt/transcribe`. Same keys-not-strings rule.
+ */
+export const BATCH_ERROR_CODE_KEY: Record<string, string> = {
+  stt_openai_unreachable: 'lib.sttProviders.batch_error_server_unreachable',
+  stt_openai_timeout: 'lib.sttProviders.batch_error_server_timeout',
+  stt_openai_auth: 'lib.sttProviders.batch_error_server_auth',
+  stt_openai_http_error: 'lib.sttProviders.batch_error_server_failed',
+  stt_openai_bad_response: 'lib.sttProviders.batch_error_server_failed',
+}
+
+/** The localised reason for a batch failure `code`, or `''` for one without its own. */
+export function batchErrorMessage(code: string): string {
+  return Object.prototype.hasOwnProperty.call(BATCH_ERROR_CODE_KEY, code)
+    ? i18nT(BATCH_ERROR_CODE_KEY[code])
+    : ''
 }
 
 /**

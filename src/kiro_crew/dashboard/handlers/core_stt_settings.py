@@ -23,6 +23,7 @@ from kiro_crew import platform_compat, stt
 from kiro_crew.config.fields import _coerce_bool
 from kiro_crew.config.loader import _VALID_STT_PROVIDERS, KiroCrewConfig, config_path
 from kiro_crew.config.sections import (
+    STT_AUTO_LANGUAGE_PROVIDERS,
     STT_LANGUAGE_AUTO,
     TRANSCRIBE_LANGUAGES_MAX,
     TRANSCRIBE_LANGUAGES_MIN,
@@ -157,13 +158,16 @@ _STT_LANGUAGE_CODES: tuple[str, ...] = COMMON_LANGUAGE_CODES
 
 
 def _offers_auto(stt_cfg: SttConfig) -> bool:
-    """Whether the picker shows ``auto``: the local provider detects the language, and
-    what an edition's provider makes of an unset one is that provider's to decide.
+    """Whether the picker shows ``auto``: the local and openai providers detect the
+    language, and what an edition's provider makes of an unset one is that provider's to decide.
     The other built-ins need a locale, so theirs shows the one ``auto`` resolves to."""
     from kiro_crew import speech_providers
 
     provider = stt_cfg.provider
-    return provider == PROVIDER_LOCAL or speech_providers.stt_provider(provider) is not None
+    return (
+        provider in STT_AUTO_LANGUAGE_PROVIDERS
+        or speech_providers.stt_provider(provider) is not None
+    )
 
 
 def _stt_language_code(stt_cfg: SttConfig) -> str:
