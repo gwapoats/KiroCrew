@@ -323,7 +323,7 @@ async def api_agent_catalog(request: web.Request) -> web.Response:
     answer = await shared_board(
         "agents.catalog",
         repr((id(state), session_key, str(scope or ""), owner, redact)),
-        lambda: _build_catalog(session_key, scope, owner, redact),
+        lambda: _build_catalog(session_key, scope, owner, redact, state=state),
     )
     if answer.status != 200:
         return web.Response(body=answer.body, status=answer.status, content_type="application/json")
@@ -360,7 +360,7 @@ def _body(response: web.Response) -> bytes:
 
 
 async def _build_catalog(
-    session_key: str, scope: Path | None, owner: bool, redact: bool
+    session_key: str, scope: Path | None, owner: bool, redact: bool, *, state: Any = None
 ) -> BoardAnswer:
     """One build of the catalog answer.
 
@@ -429,6 +429,8 @@ async def _build_catalog(
     # roster's default crewmate alias. The picker's "default for new sessions"
     # row reads and writes this one.
     template = default_template(config)
+    from kiro_crew.local_ext.chat_backends import catalog_session_backend  # LOCAL PATCH
+
     payload = {
         "agents": rows,
         "default_agent": _roster_mask(template) if redact else template,
@@ -437,7 +439,10 @@ async def _build_catalog(
         # harnesses that refuse such an agent (the badge's condition), and
         # the ones that load it (the badge's remedy). None names a backend
         # here; all come from the registry and harness facts.
-        "session_backend": _session_backend(config, session_key),
+        "session_backend": (  # LOCAL PATCH (local_ext.chat_backends)
+            await catalog_session_backend(state, config, session_key)
+            or _session_backend(config, session_key)
+        ),
         "markdown_refused_backends": _markdown_refused_backends(),
         "markdown_spec_backends": sorted(
             backend_to_stored(b) for b in ACP_BACKENDS_MARKDOWN_AGENT_SPECS
