@@ -855,3 +855,6 @@ def _init_subagents(self: GatewayOrchestrator) -> None:
         self.dashboard_state, parent, root
     )
     self.subagent_mgr.start_reaper()
+    from kiro_crew import bg_quiet  # bg_quiet patch
+
+    bg_quiet.install(self.sessions, self.subagent_mgr)
