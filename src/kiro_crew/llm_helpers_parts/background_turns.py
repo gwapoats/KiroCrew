@@ -194,6 +194,7 @@ async def _refuse_while_memory_critical(what: str) -> None:
         )
 
 
+@__import__("kiro_crew.bg_quiet", fromlist=["defer"]).defer  # bg_quiet patch
 @trace_surfaces.rooted(trace_surfaces.TRIGGER_BACKGROUND)
 async def run_bg_oneliner(
     sessions: Any,
