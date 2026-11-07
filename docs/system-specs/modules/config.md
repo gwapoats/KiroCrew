@@ -1946,7 +1946,7 @@ keys`. Three exclusions from that warning are named in code:
   no builtin declares one. Captured and round-tripped like any unknown section,
   and NOT reported as unrecognized: the product told the operator to write it.
   Private to the warning that is its only consumer.
-- `validation._CORE_OWNED_TOP_KEYS` (`voice_reply`, `connections`, `sel`) — a section this core
+- `validation._CORE_OWNED_TOP_KEYS` (`voice_reply`, `connections`, `sel`, `local_ext`) — a section this core
   reads but does not model as a field, written by the settings UI or by hand as the docs say. The settings UI persists it
   (`slack/interactions_modals.py`, `dashboard/chat_voice.py`) and the gateway reads it
   back on startup, and again on every live change under `voice_reply`, via
@@ -1962,6 +1962,8 @@ keys`. Three exclusions from that warning are named in code:
   `sel` is the third: the operator writes `sel.keep` by hand (the security event log's
   keep count, `configuration.md` "Security event log") and `sel_rotation._read_operator_keep`
   reads it in every process that trims the log.
+  `local_ext` holds owner-configured extensions that `kiro_crew/local_ext`
+  reads from the retained extra sections.
   A separate set from `_APP_OWNED_TOP_KEYS` because the owner is core, not an
   app: it has no app to declare it through host grants.
   Both sets exempt only the shape the reader keeps — a JSON object — so a scalar

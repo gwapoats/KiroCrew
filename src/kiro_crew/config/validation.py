@@ -89,7 +89,9 @@ _APP_OWNED_TOP_KEYS: frozenset = _builtin_config_top_keys()
 #     ``sel.keep``, written by hand as configuration.md says and read by
 #     sel_rotation._read_operator_keep in every process that trims the log. No
 #     SCHEMA_REGISTRY entry, so Crew never writes a default copy of it.
-_CORE_OWNED_TOP_KEYS: frozenset = frozenset({"voice_reply", "connections", "sel"})
+#   * local_ext -- LOCAL PATCH: owner-configured local extensions, read by
+#     kiro_crew/local_ext/ from _extra_sections.
+_CORE_OWNED_TOP_KEYS: frozenset = frozenset({"voice_reply", "connections", "sel", "local_ext"})
 
 #: Kept for the callers and tests that read or patch it. Validation always runs
 #: now: the in-house Draft-07 checker (``config.schema_check``) replaced
