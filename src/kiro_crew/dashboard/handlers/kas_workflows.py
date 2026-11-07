@@ -1048,6 +1048,7 @@ async def _settle_idle_chat(state: Any, slot: Any, key: str) -> bool:
         _resolve_slot_bindings,
         _settle_live_session,
     )
+    from kiro_crew.local_ext.chat_backends import slot_backend_override  # LOCAL PATCH
 
     bound = _chat_binding(slot)
     resolved = await _resolve_slot_bindings(slot, key)
@@ -1074,6 +1075,7 @@ async def _settle_idle_chat(state: Any, slot: Any, key: str) -> bool:
             require_binding=require_binding,
             # The launch claims this session; a background switch is a chat turn's.
             switch_background=False,
+            backend_override=await slot_backend_override(resolved.cfg, slot, key),
         )
     except _ChatRebound:
         return False
@@ -1090,6 +1092,7 @@ async def _busy_chat_session_stale(state: Any, slot: Any, key: str) -> bool:
     turn refuses count too.
     """
     from kiro_crew.dashboard.chat_runner import _live_session_stale, _resolve_slot_bindings
+    from kiro_crew.local_ext.chat_backends import slot_backend_override  # LOCAL PATCH
 
     resolved = await _resolve_slot_bindings(slot, key)
     if resolved is None:
@@ -1102,6 +1105,7 @@ async def _busy_chat_session_stale(state: Any, slot: Any, key: str) -> bool:
         crew_alias=resolved.crew_alias,
         agent_model=resolved.agent_model,
         is_person=True,
+        backend_override=await slot_backend_override(resolved.cfg, slot, key),
     )
 
 

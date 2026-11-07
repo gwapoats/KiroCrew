@@ -72,6 +72,7 @@ async def _settle_live_session(
     person_projection: bool,
     require_binding: Callable[[], None],
     switch_background: bool = True,
+    backend_override: str | None = None,  # LOCAL PATCH (local_ext.chat_backends)
 ) -> _LiveSessionSettle:
     """Settle *slot*'s live session before a claim of *session_key*, as the chat's turn does.
 
@@ -103,6 +104,7 @@ async def _settle_live_session(
         kiro_agent=kiro_agent,
         crew_alias=crew_alias,
         agent_model=agent_model,
+        backend_override=backend_override,
     )
     # Commit a pending session_set_model pick before get_or_create reads
     # slot.model. The pick's authorization is re-checked in the same
@@ -261,6 +263,7 @@ async def _live_session_stale(
     crew_alias: str,
     agent_model: str,
     is_person: bool,
+    backend_override: str | None = None,  # LOCAL PATCH (local_ext.chat_backends)
 ) -> bool:
     """Whether :func:`_settle_live_session` would reset *slot*'s live session now; nothing changes.
 
@@ -280,6 +283,7 @@ async def _live_session_stale(
         kiro_agent=kiro_agent,
         crew_alias=crew_alias,
         agent_model=agent_model,
+        backend_override=backend_override,
     )
     if _live_session_off_chat(
         state, slot, default_model=default_model, agent_model=agent_model, kiro_agent=kiro_agent
@@ -302,6 +306,7 @@ async def _chat_default_model(
     kiro_agent: str | None,
     crew_alias: str,
     agent_model: str,
+    backend_override: str | None = None,  # LOCAL PATCH (local_ext.chat_backends)
 ) -> str:
     """The default *slot* inherits now, or ``""`` when it or its agent (*agent_model*) pins one."""
     if slot.model or agent_model:
@@ -312,6 +317,7 @@ async def _chat_default_model(
         session_key,
         agent=requested_start_agent(kiro_agent, None, slot.agent),
         crew_agent=crew_alias,
+        backend_override=backend_override,
     )
 
 

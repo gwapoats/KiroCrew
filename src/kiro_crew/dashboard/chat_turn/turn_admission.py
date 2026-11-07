@@ -944,6 +944,10 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
             "try again in a moment, or restart the gateway."
         )
 
+    # LOCAL PATCH (local_ext.chat_backends): route by agent template; raises (fail closed).
+    from kiro_crew.local_ext.chat_backends import turn_route
+
+    _lx = await turn_route(state, slot, session_key, loaded_cfg, kiro_agent, execution_context)
     state.broadcast_ws(
         "activity_event", {"slot": slot.key, "kind": "status", "text": "Creating session…"}
     )
@@ -971,6 +975,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
             person_projection=False,
             require_binding=functools.partial(_require_current_binding, turn),
             switch_background=not _workflow_turn,
+            **_lx,  # LOCAL PATCH (local_ext.chat_backends)
         )
     ).default_model
     # The model this turn SELECTS for the session: the slot's own pin, then the
@@ -1001,6 +1006,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         **_app_allocation_kwargs(slot),
         **_slot_backend_allocation_kwargs(slot),
         **_context_scope_allocation_kwargs(slot),
+        **_lx,  # LOCAL PATCH (local_ext.chat_backends): backend_override
     )
     if _app_launch_agent:
         # An app-owned kiro-cli turn asks kiro-cli for the app's launch copy;
