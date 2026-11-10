@@ -442,7 +442,11 @@ async def api_stt_transcribe(request: web.Request) -> web.Response:
 
     from kiro_crew.dashboard import part_stream
     from kiro_crew.dashboard.handlers._shared import require_owner_for_dashboard_caller
-    from kiro_crew.transcribe import last_failure, transcribe_audio  # noqa: F811
+    from kiro_crew.transcribe import (  # noqa: F811
+        ensure_failure_slot,
+        last_failure,
+        transcribe_audio,
+    )
 
     owner_denied = await require_owner_for_dashboard_caller(request, "stt.transcribe")
     if owner_denied is not None:
@@ -517,6 +521,8 @@ async def api_stt_transcribe(request: web.Request) -> web.Response:
                     status=422,
                 )
 
+        # Seed the shared failure slot before starting the cancellable decode task.
+        ensure_failure_slot()
         try:
             text = await _transcribe_while_connected(request, transcribe_audio(tmp, cfg.stt))
         except _ClientGone:
