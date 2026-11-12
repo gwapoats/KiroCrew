@@ -46,6 +46,13 @@ def claude_config_dir(
     A launch with variables of its own passes the child's whole *env*, and the folder
     the child runs in as *work_dir*: Claude Code reads a relative directory from there.
     """
+    # LOCAL PATCH (local_ext.claude_profile_dirs): a caller walking a profile's directory.
+    # A launch's own *env* already names the directory its child reads, so it wins.
+    from kiro_crew.local_ext.claude_profile_dirs import walked_config_dir
+
+    walked = walked_config_dir() if env is None else None
+    if walked is not None:
+        return walked
     override = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR")
     if override:
         return Path(work_dir or "") / override
