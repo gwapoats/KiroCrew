@@ -360,7 +360,7 @@ class TestBatchEndpoint:
             filename="recording.webm",
             read_chunk=AsyncMock(side_effect=[b"x", b""]),
         )
-        req = _req()
+        req = _req(user="local-app", app={"state": SimpleNamespace(owner_id="")})
         req.multipart = AsyncMock(return_value=SimpleNamespace(next=AsyncMock(return_value=field)))
 
         resp = await core_mod.api_stt_transcribe(req)
