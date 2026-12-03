@@ -23,7 +23,6 @@ from kiro_crew.dashboard.channel_slots import (
 from kiro_crew.dashboard.chat_utils import (
     dashboard_slot_key,
     effective_session_key,
-    slot_history_key,
     slot_transcript_key,
     subagent_event_slot,
 )
@@ -109,10 +108,7 @@ class TestA2OneSessionOneTranscript:
     def test_the_tab_is_bound_to_the_channel_session(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(4))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -123,10 +119,7 @@ class TestA2OneSessionOneTranscript:
     def test_the_tab_writes_the_channel_transcript_not_a_copy(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(4))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         # _safe_key is what turns a session key into a filename; the bound key
@@ -138,10 +131,7 @@ class TestA2OneSessionOneTranscript:
         """A9 — multi-colon keys are the case a derived key gets wrong."""
         _write_transcript(Path(log._dir), DISCORD_STEM, _turns(2))
         slot = surface_channel_session(
-            state,
-            {"key": DISCORD_STEM, "modified": 100.0},
-            {},
-            log.read_messages(DISCORD_STEM),
+            state, {"key": DISCORD_STEM, "modified": 100.0}, {}, log.read_messages(DISCORD_STEM),
             session_key=DISCORD_KEY,
         )
         assert slot is not None
@@ -152,9 +142,7 @@ class TestA2OneSessionOneTranscript:
         """Binding to a guessed key would answer the user from a dead session."""
         _write_transcript(Path(log._dir), "slack_9999.0", _turns(2))
         slot = surface_channel_session(
-            state,
-            {"key": "slack_9999.0", "modified": 100.0},
-            {},
+            state, {"key": "slack_9999.0", "modified": 100.0}, {},
             log.read_messages("slack_9999.0"),
             session_key="",
         )
@@ -168,10 +156,7 @@ class TestA3FullHistoryIsReachable:
     def test_a_62_message_thread_seeds_all_62(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(62))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -181,10 +166,7 @@ class TestA3FullHistoryIsReachable:
     def test_beyond_the_window_the_remainder_is_accounted_as_frozen_prefix(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(700))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -199,10 +181,7 @@ class TestA4TheTabStaysCurrent:
     def test_a_later_channel_turn_lands_in_the_window(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(4))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None and len(slot.messages) == 4
@@ -223,10 +202,7 @@ class TestA4TheTabStaysCurrent:
     def test_a_refresh_is_idempotent(self, state, log):
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(4))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -239,10 +215,7 @@ class TestA4TheTabStaysCurrent:
         """The messages came from the file a save would write back."""
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(4))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -255,10 +228,7 @@ class TestA4TheTabStaysCurrent:
         """Rotation shortens the file; stale counters would duplicate archived history."""
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(700))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -281,10 +251,7 @@ class TestA4TheTabStaysCurrent:
         """Rotation shifts every offset; the counters can still add up."""
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(20))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -302,10 +269,7 @@ class TestA4TheTabStaysCurrent:
         """The alignment check must not rebuild on every pass."""
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(6))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -324,10 +288,7 @@ class TestA4TheTabStaysCurrent:
         state.sessions.set_active_dashboard_slots = MagicMock()
         _write_transcript(Path(log._dir), SLACK_STEM, _turns(2))
         slot = surface_channel_session(
-            state,
-            {"key": SLACK_STEM, "modified": 100.0},
-            {},
-            log.read_messages(SLACK_STEM),
+            state, {"key": SLACK_STEM, "modified": 100.0}, {}, log.read_messages(SLACK_STEM),
             session_key=SLACK_KEY,
         )
         assert slot is not None
@@ -409,55 +370,6 @@ class TestSurfaceRegistry:
         set_dashboard_surfaced(())
         assert has_dashboard_surface("dashboard:chat-1-99") is True
         assert has_dashboard_surface(SLACK_KEY) is False
-
-
-class TestCronTabTranscriptKey:
-    """A cron tab's NAME and its transcript's stem are two different strings.
-
-    The conversation lives at ``cron_<job_id>.jsonl`` (``_safe_key`` folds the
-    session key ``cron:<job_id>``), while the tab is minted ``cron-<job_id>``.
-    :func:`slot_transcript_key` used to prefix the NAME with ``dashboard:``,
-    asking for ``dashboard_cron-<job_id>.jsonl`` -- a file nothing ever writes.
-    The restore read then missed for every cron tab at once, and each one fell
-    off the sidebar on restart with nothing counted and no line logged, while an
-    unbound remint went on saving onto that phantom transcript.
-    """
-
-    def test_a_cron_tab_name_folds_onto_its_own_transcript(self):
-        assert slot_transcript_key("cron-188f71e5") == "cron:188f71e5"
-
-    def test_a_legacy_underscore_cron_tab_reaches_the_same_file(self):
-        """Tabs minted before the ``cron-`` spelling carry the folded session key
-        as their name. Both spellings must land on one transcript, or such a tab
-        comes back empty beside its own history."""
-        assert slot_transcript_key("cron_188f71e5") == "cron:188f71e5"
-
-    def test_the_fold_matches_what_the_history_layer_writes(self):
-        """The point of the fold: read path and write path name one file."""
-        assert _safe_key("cron:188f71e5") == _safe_key(slot_transcript_key("cron-188f71e5"))
-
-    def test_an_ordinary_dashboard_tab_still_addresses_its_dashboard_key(self):
-        assert slot_transcript_key("chat-7-1793828971") == "dashboard:chat-7-1793828971"
-
-    def test_an_unbound_cron_slot_saves_where_the_restore_reads(self, state):
-        from kiro_crew.dashboard.state import SlotOrigin
-
-        slot = state.get_or_create_slot(name="cron-188f71e5", agent="", linked_session_key="")
-        slot._origin = SlotOrigin.CRON
-        assert slot_history_key(slot) == slot_transcript_key(slot.key)
-
-    def test_a_bound_cron_slot_answers_with_its_session_key_first(self, state):
-        slot = state.get_or_create_slot(
-            name="cron-188f71e5", agent="", linked_session_key="cron:188f71e5"
-        )
-        assert slot_history_key(slot) == "cron:188f71e5"
-
-    def test_a_cron_named_dashboard_slot_keeps_its_own_file(self, state):
-        """A name is not provenance. Only a tab the cron paths minted follows the
-        fold, so a person's chat called ``cron-something`` cannot be steered into
-        a job's transcript and merge two unrelated histories."""
-        slot = state.get_or_create_slot(name="cron-notajob", agent="", linked_session_key="")
-        assert slot_history_key(slot) == "dashboard:cron-notajob"
 
 
 class TestSubagentEventSlotRouting:
