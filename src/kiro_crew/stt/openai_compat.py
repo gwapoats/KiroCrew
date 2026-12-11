@@ -17,7 +17,6 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from kiro_crew.config.sections_stt import STT_LANGUAGE_AUTO
-from kiro_crew.transcribe_ffmpeg import _input_suffix
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +99,8 @@ def _excerpt(body: bytes) -> str:
 
 
 def _form(data: bytes, audio_path: str, stt_config: Any) -> aiohttp.FormData:
+    from kiro_crew.transcribe import _input_suffix
+
     form = aiohttp.FormData()
     name = "recording" + (_input_suffix(audio_path) or "")
     form.add_field("file", data, filename=name, content_type="application/octet-stream")
