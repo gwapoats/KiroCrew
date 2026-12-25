@@ -95,18 +95,34 @@ def _run_in(directory: str, fn: Callable[..., Any], args: tuple, kwargs: dict) -
         _walked.reset(token)
 
 
-def every_config_dir(fn: _F) -> _F:
+def every_config_dir(fn: _F, paths: Callable[..., Any] | None = None) -> _F:
     """Run *fn* for ``~/.claude``, then again for each profile directory on disk.
 
     For a cleanup that answers whether it completed: the answer is true only when
     every run's was. A session id is a UUID, so a run in a directory that never
     held the session deletes nothing.
+
+    *paths* names what *fn* would touch, from the same arguments. With it, a
+    directory where none of those paths exist is left out, so *fn* reports a miss
+    once, and only when no directory held the session. No path at all is *fn*'s
+    refusal, which it is still run to give.
     """
+
+    def touches(args: tuple, kwargs: dict) -> bool:
+        if paths is None:
+            return True
+        found = paths(*args, **kwargs)
+        return not found or any(_exists(path) for path in found)
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> bool:
-        done = bool(fn(*args, **kwargs))
-        for directory in existing_config_dirs():
+        profiles = [
+            directory
+            for directory in existing_config_dirs()
+            if _run_in(directory, touches, (args, kwargs), {})
+        ]
+        done = bool(fn(*args, **kwargs)) if not profiles or touches(args, kwargs) else True
+        for directory in profiles:
             done = bool(_run_in(directory, fn, args, kwargs)) and done
         return done
 

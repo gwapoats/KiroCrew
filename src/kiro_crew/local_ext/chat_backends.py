@@ -110,7 +110,7 @@ def route_for_template(cfg: Any, template: str | None) -> str | None:
 
     ``None``: not configured, no entry, or an empty value (inherit). A value this
     gateway cannot start raises :class:`ChatBackendUnavailable`. Read as a stored
-    ``agent.acp_backend`` is: ``kiro`` moves onto KAS where the loader moves it.
+    ``agent.acp_backend`` is: ``kiro`` reads as KAS, the Kiro CLI harness being gone.
     """
     routes = agent_routes(cfg)
     if not routes or not template or template not in routes:
@@ -122,9 +122,8 @@ def route_for_template(cfg: Any, template: str | None) -> str | None:
         raise ChatBackendUnavailable(template, stored)
     from kiro_crew.crewmate_harness import CrewBackendPin
 
-    kas_bundle = bool(getattr(getattr(cfg, "agent", None), "kas_bundle", False))
     try:
-        return CrewBackendPin(template, stored.strip(), kas_bundle).resolve()
+        return CrewBackendPin(template, stored.strip()).resolve()
     except CrewmateHarnessUnavailable as exc:
         raise ChatBackendUnavailable(template, stored.strip()) from exc
 

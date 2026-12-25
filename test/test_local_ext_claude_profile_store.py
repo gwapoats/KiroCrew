@@ -110,6 +110,23 @@ class TestStore:
         dirs.every_config_dir(lambda: seen.append(claude_config_dir()) or True)()
         assert seen == [home / "relocated", Path(signed_in)]
 
+    @pytest.mark.parametrize("holder", [None, ".claude", ".claude-cloud"])
+    def test_a_miss_is_reported_once_and_only_when_nothing_was_held(
+        self, home, signed_in, tmp_path, caplog, holder
+    ):
+        from kiro_crew.agent_sdk import claude_transcripts as ct
+
+        cwd = tmp_path / "work"
+        cwd.mkdir()
+        if holder:
+            project = home / holder / "projects" / ct.claude_project_dir_name(str(cwd))
+            (project / SID).mkdir(parents=True)
+        caplog.set_level("INFO", logger="kiro_crew.agent_sdk.claude_transcripts")
+        assert ct.delete_claude_session_files(SID, str(cwd)) is True
+        assert not holder or not (project / SID).exists()
+        misses = [r for r in caplog.records if "nothing to delete" in r.getMessage()]
+        assert len(misses) == (0 if holder else 1)
+
     def test_a_profiled_session_store_is_found_and_deleted(self, home, signed_in, tmp_path):
         from kiro_crew.agent_sdk import claude_transcripts as ct
 
@@ -209,12 +226,16 @@ class TestUpstreamSeams:
         root = Path(cp.__file__).resolve().parents[1]
         for rel, needle in [
             ("acp/claude_settings_sources.py", "walked_config_dir()"),
-            ("acp/client_claude_seed.py", "config_dir = session_config_dir(self)"),
+            # Upstream resolves a launch's own config directory since v0.17.0.
+            ("acp/harness/claude.py", "{**os.environ, **session._extra_env}"),
             (
                 "acp/client_claude_seed.py",
-                "user_models_a_family_entry_covers(config_dir=config_dir)",
+                "user_models_a_family_entry_covers(config_dir=self._claude_config_dir)",
             ),
-            ("agent_sdk/claude_transcripts.py", "every_config_dir(delete_claude_session_files)"),
+            (
+                "agent_sdk/claude_transcripts.py",
+                "delete_claude_session_files, claude_session_paths",
+            ),
             ("agent_sdk/claude_transcripts.py", "first_existing_config_dir(claude_session_dir)"),
             ("agent_sdk/host_auth.py", "import CREDENTIAL_LEAVES as profile_leaves"),
             ("agent_sdk/native_allow_stores.py", "import SETTINGS_LEAVES as profile_leaves"),

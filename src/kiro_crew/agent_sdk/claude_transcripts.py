@@ -193,4 +193,6 @@ __all__ = [
 from kiro_crew.local_ext import claude_profile_dirs as _lx_dirs  # noqa: E402
 
 claude_session_dir = _lx_dirs.first_existing_config_dir(claude_session_dir)
-delete_claude_session_files = _lx_dirs.every_config_dir(delete_claude_session_files)
+delete_claude_session_files = _lx_dirs.every_config_dir(
+    delete_claude_session_files, claude_session_paths
+)
