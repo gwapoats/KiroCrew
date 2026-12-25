@@ -138,11 +138,10 @@ class TestConfiguration:
         assert cb.route_for_template(cfg, "other") is None
         assert cb.route_for_template(cfg, None) is None
 
-    def test_kiro_reads_like_a_stored_acp_backend(self, monkeypatch):
-        monkeypatch.setattr(_backends, "_kiro_cli_offers_kas", True)
+    def test_kiro_reads_like_a_stored_acp_backend(self):
+        # Upstream removed the Kiro CLI harness: a stored ``kiro`` always reads as KAS.
+        assert _backends.backend_from_stored("kiro") == "kas"
         assert cb.route_for_template(_cfg({"k": "kiro"}), "k") == "kas"
-        monkeypatch.setattr(_backends, "_kiro_cli_offers_kas", False)
-        assert cb.route_for_template(_cfg({"k": "kiro"}), "k") == ""
 
     @pytest.mark.parametrize("stored", ["goose", "sk-secret-token", 7, ["codex"]])
     def test_unstartable_route_fails_closed_without_echoing(self, stored):
@@ -580,6 +579,46 @@ class TestRealRuns:
         )
         assert got == "routed-default"
         assert seen["backend_override"] == "codex" and seen["agent"] == "codex-coder"
+
+
+class TestWorkflowLaunchFollowsTheRoute:
+    """The Kiro Workflows launch settles a chat as its next turn does, route included."""
+
+    @staticmethod
+    def _wire(monkeypatch, routes):
+        seen = []
+
+        async def resolved(slot, key):
+            return SimpleNamespace(
+                cfg=_cfg(routes), kiro_agent="codex-coder", crew_alias="", agent_model=""
+            )
+
+        async def default_model(sessions, slot, key, **kwargs):
+            seen.append(kwargs.get("backend_override"))
+            raise _Stop
+
+        monkeypatch.setattr(chat_runner, "_resolve_slot_bindings", resolved)
+        monkeypatch.setattr(chat_runner, "_chat_binding", lambda slot: ("bound",))
+        monkeypatch.setattr(chat_runner, "_inherited_default_model", default_model)
+        monkeypatch.setattr(cb, "_cold_slot_route", lambda cfg, slot, key: routes["codex-coder"])
+        return seen
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("entry", ["_settle_idle_chat", "_busy_chat_session_stale"])
+    async def test_the_default_model_is_read_on_the_route(self, monkeypatch, entry):
+        from kiro_crew.dashboard.handlers import kas_workflows
+
+        seen = self._wire(monkeypatch, {"codex-coder": "codex"})
+        slot = _slot(model="", backend="")
+        with pytest.raises(_Stop):
+            await getattr(kas_workflows, entry)(
+                SimpleNamespace(sessions=SimpleNamespace()), slot, TEMPLATE_KEY
+            )
+        assert seen == ["codex"]
+
+
+class _Stop(Exception):
+    """Ends a settle once the default model was asked for."""
 
 
 # ── seam canaries: the upstream names this patch depends on ──────────────────
