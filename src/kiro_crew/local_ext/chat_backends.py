@@ -30,6 +30,8 @@ Rules (the ones upstream's per-chat backend review settled on):
   which states its own rules). It rides the same three call sites: the turn's
   allocation gains the profile's ``extra_env``, the prewarm is left to the first
   turn, and a live session under another Claude config directory is reset.
+* Side Chat follows its main chat (:func:`side_route`): same backend, same profile,
+  its own session.
 * With neither a ``local_ext.chat_backends`` nor a ``local_ext.claude_profiles``
   object in the config, every function here answers "nothing to do".
 """
@@ -297,6 +299,14 @@ class TurnKwargs(dict):
     def allocation(self) -> dict[str, Any]:
         return {**self, **self.allocation_only}
 
+    @property
+    def binding(self) -> tuple[str, ...]:
+        """What a Side Chat binding adds for this route; ``()`` when there is none."""
+        if not self.allocation:
+            return ()
+        env = self.allocation_only.get("extra_env") or {}
+        return ("local_ext", self.get("backend_override", ""), env.get(CONFIG_DIR_ENV, ""))
+
 
 async def turn_route(
     state: Any,
@@ -348,6 +358,64 @@ async def turn_route(
     return kwargs
 
 
+#: What :func:`side_route` refuses a Side Chat turn with; the message is for the panel.
+SIDE_REFUSALS = (ChatBackendUnavailable, ClaudeProfileUnavailable)
+
+
+async def side_route(
+    state: Any, slot: Any, cfg: Any, *, agent: str | None = None, project: str | None = None
+) -> TurnKwargs:
+    """Side Chat (turn and footer): the extra allocation kwargs of *slot*'s side session.
+
+    The backend and Claude profile a main-chat turn of *slot* takes, decided on the
+    main chat's own key and execution record. It never touches the main chat's
+    session, so unlike :func:`turn_route` it arms no reset: the caller puts
+    :attr:`TurnKwargs.binding` in the side session's binding, and a change of it
+    cold-starts that session alone. *agent* and *project* are the turn's one reading
+    of the slot (default: the slot's current ones). Raises one of
+    :data:`SIDE_REFUSALS` when the route or the profile cannot start, and the
+    resolver's own error when a routed name's agent cannot be resolved.
+    """
+    if cfg is None:
+        # The turn's own config load failed. Upstream then runs the default backend from
+        # the session manager's last good config, so the route is read from that one.
+        cfg = getattr(getattr(state, "sessions", None), "_cfg", None)
+    if cfg is None or (agent_routes(cfg) is None and agent_profiles(cfg) is None):
+        return TurnKwargs()
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+
+    key = effective_session_key(slot)
+    if not await _routable(state, slot, key):
+        return TurnKwargs()
+    name = agent or getattr(slot, "agent", "") or ""
+    folder = project or getattr(slot, "project", "") or ""
+    kind = getattr(slot, "agent_kind", "") or ""
+    pinned = _explicit_slot_backend(slot)
+    try:
+        bindings = await asyncio.to_thread(_slot_bindings, cfg, key, name, folder, kind)
+    except Exception:  # noqa: BLE001 - upstream's side turn runs the raw name then
+        logger.warning("local_ext.chat_backends: side turn of %s unresolved", key, exc_info=True)
+        if route_for_template(cfg, name) is None and profile_for_template(cfg, name) is None:
+            return TurnKwargs()
+        raise
+    execution = getattr(bindings, "execution_context", None)
+    if not execution_is_template(execution, getattr(bindings, "selection_kind", "")):
+        return TurnKwargs()
+    template = bindings.kiro_agent or name or None
+    # The backend a side session gets with no override is ``agent.acp_backend``.
+    default = default_backend(cfg, key)
+    route = route_for_template(cfg, template) if pinned is None else pinned
+    backend = default if route is None else route
+    profile = profile_for_template(cfg, template)
+    kwargs = TurnKwargs()
+    if profile is not None:
+        await ensure_startable(cfg, template or "", profile, backend)
+        kwargs.allocation_only["extra_env"] = profile_env(profile)
+    if backend != default:
+        kwargs["backend_override"] = backend
+    return kwargs
+
+
 async def blocks_prewarm(state: Any, slot: Any, session_key: str, cfg: Any, bindings: Any) -> bool:
     """Eager spawn: whether a routed chat must be left to its first real turn.
 
@@ -379,19 +447,30 @@ async def blocks_prewarm(state: Any, slot: Any, session_key: str, cfg: Any, bind
     return blocked
 
 
-def _cold_slot_route(cfg: Any, slot: Any, session_key: str) -> str | None:
-    """Blocking: the route a cold slot's next session takes, resolved like a turn."""
+def _slot_bindings(cfg: Any, session_key: str, agent: str, project: str, agent_kind: str) -> Any:
+    """Blocking: the bindings a turn on *session_key* resolves."""
     from kiro_crew.config.loader import resolve_agent_bindings
     from kiro_crew.session_agent_selection import resolve_session_agent_bindings
 
+    return resolve_session_agent_bindings(
+        resolve_agent_bindings,
+        cfg,
+        session_key,
+        agent or None,
+        project or None,
+        agent_kind=agent_kind,
+    )
+
+
+def _cold_slot_route(cfg: Any, slot: Any, session_key: str) -> str | None:
+    """Blocking: the route a cold slot's next session takes, resolved like a turn."""
     try:
-        bindings = resolve_session_agent_bindings(
-            resolve_agent_bindings,
+        bindings = _slot_bindings(
             cfg,
             session_key,
-            getattr(slot, "agent", "") or None,
-            getattr(slot, "project", "") or None,
-            agent_kind=getattr(slot, "agent_kind", "") or "",
+            getattr(slot, "agent", "") or "",
+            getattr(slot, "project", "") or "",
+            getattr(slot, "agent_kind", "") or "",
         )
     except Exception:  # noqa: BLE001 - a display read; the turn reports real errors
         logger.debug("local_ext.chat_backends: cold slot %s unresolved", session_key, exc_info=True)
