@@ -428,6 +428,7 @@ async def _run_side_turn(
         _recover_app_agent_binding,
         _redact_segment_text,
     )
+    from kiro_crew.local_ext.chat_backends import SIDE_REFUSALS, side_route  # LOCAL PATCH
 
     # The sidecar this turn belongs to. Every later mutation is gated on the slot
     # still pointing at THIS object, so a close+reopen part-way through can never
@@ -658,6 +659,12 @@ async def _run_side_turn(
                 "try again in a moment, or restart the gateway."
             )
 
+        # LOCAL PATCH (local_ext.chat_backends): the main chat's backend and Claude
+        # profile; raises (fail closed). Every posture below judges the routed backend.
+        _lx = await side_route(state, slot, cfg, agent=slot_agent, project=project)
+        if cfg is not None:  # an unreadable config keeps the no-tools posture
+            side_backend = _lx.get("backend_override", side_backend)
+
         # Whether this turn may EXECUTE read-only tools is a positive capability
         # of the harness (``ACP_BACKENDS_SIDE_READONLY``, harness-parity H6),
         # never a negation. A harness's own pre-approval surface is one the gate
@@ -735,6 +742,7 @@ async def _run_side_turn(
             # Claude Code's auto-memory off); in the binding so a tightening rebinds.
             side_session_kwargs["include_memory"] = False
             binding = (*binding, "memory_withheld")
+        binding = (*binding, *_lx.binding)  # LOCAL PATCH (local_ext.chat_backends)
 
         # The derivation suspended this task; a close (or close+reopen) may have
         # landed meanwhile. A stale task must not touch any session: its own
@@ -791,6 +799,7 @@ async def _run_side_turn(
             cwd=project,
             start_priority=start_priority,
             **side_session_kwargs,
+            **_lx.allocation,  # LOCAL PATCH (local_ext.chat_backends): backend_override, extra_env
         )
         acquired_key = side_key
         # ``get_or_create`` suspended this task as well. A close landing during
@@ -979,6 +988,12 @@ async def _run_side_turn(
             run_id,
             exc,
         )
+        _broadcast(role="assistant", content=str(exc), is_error=True, final=True)
+    except SIDE_REFUSALS as exc:  # LOCAL PATCH (local_ext.chat_backends)
+        # No session was created, and nothing runs on the default backend instead.
+        # The queue is held as for a signed-out CLI: each question would meet this.
+        auth_required = True
+        logger.warning("Side turn refused: slot=%s run_id=%s: %s", slot.key, run_id, exc)
         _broadcast(role="assistant", content=str(exc), is_error=True, final=True)
     except ReadOnlySpecError as exc:
         # Terminal for this turn, and never a fallback to the base agent: without
@@ -1220,8 +1235,16 @@ async def api_side_tools(request: web.Request) -> web.Response:
     the turn's own check uses so the copy cannot drift from them.
     ``config_unavailable`` says the config did not load, so the turn runs with
     no tools for that reason rather than because of the harness.
+
+    LOCAL PATCH (local_ext.chat_backends): ``?slot=`` answers for that chat's route.
     """
     config_unavailable = False
+    slot = None
+    if request.query.get("slot"):
+        slot = request.app["state"]._slots.get(request.query["slot"])
+        own = _check_slot_ownership(request, slot, "chat.side_tools") if slot else None
+        if own is not None:
+            return own
     try:
         cfg = await asyncio.to_thread(KiroCrewConfig.load)
         side_backend: str | None = cfg.agent.acp_backend
@@ -1229,6 +1252,15 @@ async def api_side_tools(request: web.Request) -> web.Response:
         logger.debug("Side tools: config load failed", exc_info=True)
         side_backend = None
         config_unavailable = True
+    if slot is not None and not config_unavailable:  # LOCAL PATCH (local_ext.chat_backends)
+        from kiro_crew.local_ext.chat_backends import side_route
+
+        try:
+            _lx = await side_route(request.app["state"], slot, cfg)
+            side_backend = _lx.get("backend_override", side_backend)
+        except Exception:  # the turn is refused, so nothing runs
+            logger.debug("Side tools: no route for slot=%s", slot.key, exc_info=True)
+            side_backend = None
     read_only_tools = await _side_read_only_tools(side_backend)
     claude_adapter_outdated = (
         not read_only_tools

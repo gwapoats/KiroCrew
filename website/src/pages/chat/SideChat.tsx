@@ -136,9 +136,11 @@ export default function SideChat({ slot, onFileOpen, onFolderOpen, onArtifactOpe
   // is said in its own words: a config that did not load means the turn runs
   // with no tools, while a failed request only means this panel cannot say
   // which tools work.
+  // LOCAL PATCH (local_ext.chat_backends): the harness follows the chat's own agent.
+  const sideAgent = useAppSelector(s => s.dashboard.slots?.find(x => x.key === slot)?.agent)
   const sideToolsQ = useQuery({
-    queryKey: ['kirocrewConfig', 'sideTools'],
-    queryFn: () => api.sideTools(),
+    queryKey: ['kirocrewConfig', 'sideTools', slot, sideAgent],
+    queryFn: () => api.sideTools(slot),
   })
   const postureError = sideToolsQ.data?.config_unavailable === true
   const readOnlyToolsAvailable = sideToolsQ.data?.read_only_tools === true
