@@ -22,7 +22,11 @@ from aiohttp import WSMsgType, web
 from kiro_crew import _facade_mirror, aws_consent, stt
 from kiro_crew.config.loader import KiroCrewConfig
 from kiro_crew.dashboard.origin import check_origin, mark_audit_claimed
-from kiro_crew.dashboard.stt_adapted_stream import _run_registered_session, run_codex_session
+from kiro_crew.dashboard.stt_adapted_stream import (
+    _run_registered_session,
+    run_codex_session,
+    run_openai_session,
+)
 from kiro_crew.dashboard.stt_stream_endpointer import SpeechEndpointer, _build_endpointer
 from kiro_crew.dashboard.stt_stream_local import _run_local_session
 from kiro_crew.dashboard.stt_stream_transcribe_args import (
@@ -587,6 +591,10 @@ async def api_ws_stt(request: web.Request) -> web.StreamResponse:
 
         if cfg.stt.provider == "codex":
             await run_codex_session(ws, cfg, request, caller)
+            return ws
+
+        if cfg.stt.provider == "openai":
+            await run_openai_session(ws, cfg, request, caller)
             return ws
 
         if cfg.stt.provider not in _STREAMING_PROVIDERS:

@@ -158,8 +158,8 @@ class TestAvailability:
         assert detail.code == transcribe.CODE_PROVIDER_UNAVAILABLE
         assert fragment in detail.detail
 
-    def test_batch_only(self) -> None:
-        assert STT_PROVIDER_OPENAI not in streaming_providers()
+    def test_streams_and_has_no_batch_cap(self) -> None:
+        assert STT_PROVIDER_OPENAI in streaming_providers()
         assert transcribe.batch_duration_cap_secs(_cfg()) is None
 
 

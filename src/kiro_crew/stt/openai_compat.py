@@ -1,6 +1,6 @@
 """The ``openai`` STT provider: one recording to an OpenAI-compatible ``/audio/transcriptions``.
 
-Batch only. The server, model and prompt come from ``stt.openai_*``, the key from
+Live dictation over the same server is :mod:`kiro_crew.stt.openai_stream`. The server, model and prompt come from ``stt.openai_*``, the key from
 the ``STT_OPENAI_API_KEY`` vault entry, never ``.env``. Every failure raises
 :class:`SttRequestError`, which :func:`kiro_crew.transcribe.transcribe_audio` turns
 into ``None`` and keeps for :func:`kiro_crew.transcribe.last_failure`.
@@ -34,6 +34,8 @@ _MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 #: A transcript is text; a longer answer is not one.
 _MAX_RESPONSE_BYTES = 1024 * 1024
 _CONNECT_TIMEOUT_SECS = 10.0
+#: Just past the 10 s a relay allows its own model, so the relay answers first.
+_CLEANUP_TIMEOUT_SECS = 11.0
 
 
 class SttRequestError(Exception):
@@ -98,11 +100,8 @@ def _excerpt(body: bytes) -> str:
     return redact_credentials(" ".join(text.split())[:200])[0]
 
 
-def _form(data: bytes, audio_path: str, stt_config: Any) -> aiohttp.FormData:
-    from kiro_crew.transcribe import _input_suffix
-
+def _form(data: bytes, name: str, stt_config: Any, raw: bool) -> aiohttp.FormData:
     form = aiohttp.FormData()
-    name = "recording" + (_input_suffix(audio_path) or "")
     form.add_field("file", data, filename=name, content_type="application/octet-stream")
     form.add_field("model", stt_config.openai_model)
     form.add_field("response_format", "json")
@@ -111,30 +110,61 @@ def _form(data: bytes, audio_path: str, stt_config: Any) -> aiohttp.FormData:
         form.add_field("language", code.split("-", 1)[0].lower())  # ISO 639: zh for zh-CN
     if stt_config.openai_prompt:
         form.add_field("prompt", stt_config.openai_prompt)
+    if raw:
+        # Not an OpenAI field: a relay that tidies transcripts skips that step for it,
+        # and other servers ignore it.
+        form.add_field("postprocess", "off")
     return form
 
 
 async def transcribe_openai(audio_path: str, stt_config: Any) -> str:
     """The transcript of *audio_path*, ``""`` when nothing was heard."""
+    from kiro_crew.transcribe import _input_suffix
+
     problem = config_problem(stt_config)
     if problem:
         raise SttRequestError(CODE_NOT_CONFIGURED, problem, 503)
-    base = stt_config.openai_base_url
-    server = "{0.scheme}://{0.netloc}".format(urlsplit(base))
     data = await asyncio.to_thread(_read_audio, audio_path)
     key = await asyncio.to_thread(_api_key)
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    name = "recording" + (_input_suffix(audio_path) or "")
     total = float(stt_config.timeout_secs)
+    return await transcribe_bytes(data, name, stt_config, key=key, timeout=total)
+
+
+async def transcribe_bytes(
+    data: bytes, name: str, stt_config: Any, *, key: str, timeout: float, raw: bool = False
+) -> str:
+    """The transcript of one recording held in memory. *raw* asks for no tidying."""
+    form = _form(data, name, stt_config, raw)
+    return await _post_for_text("/audio/transcriptions", stt_config, key, timeout, data=form)
+
+
+async def clean_text(text: str, stt_config: Any) -> str:
+    """*text* tidied by the speech server's own ``/text/cleanup`` route.
+
+    Not an OpenAI route: a server without it answers 404, raised like any failure.
+    """
+    problem = config_problem(stt_config)
+    if problem:
+        raise SttRequestError(CODE_NOT_CONFIGURED, problem, 503)
+    key = await asyncio.to_thread(_api_key)
+    return await _post_for_text(
+        "/text/cleanup", stt_config, key, _CLEANUP_TIMEOUT_SECS, json={"text": text}
+    )
+
+
+async def _post_for_text(path: str, stt_config: Any, key: str, total: float, **payload: Any) -> str:
+    """POST *payload* to the configured server and return its JSON answer's ``text``."""
+    base = stt_config.openai_base_url
+    server = "{0.scheme}://{0.netloc}".format(urlsplit(base))
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
     timeout = aiohttp.ClientTimeout(total=total, connect=min(_CONNECT_TIMEOUT_SECS, total))
     body = b""
     try:
         # Redirects are not followed, so the key never reaches another host.
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
-                f"{base}/audio/transcriptions",
-                data=_form(data, audio_path, stt_config),
-                headers=headers,
-                allow_redirects=False,
+                f"{base}{path}", headers=headers, allow_redirects=False, **payload
             ) as resp:
                 status = resp.status
                 async for chunk in resp.content.iter_chunked(64 * 1024):
