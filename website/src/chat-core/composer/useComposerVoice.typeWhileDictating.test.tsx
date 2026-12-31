@@ -1187,6 +1187,39 @@ describe("dictation's own writes after a final while the mic is live", () => {
     expect(t.voice().voiceCaretRef.current).toEqual({ start: 0, end: 0 })
   })
 
+  it.each([
+    ['repeats the words on screen', 'Foo bar.'],
+    ['corrects the words on screen', 'Foo bar baz.'],
+  ])('polishes a capture ended with the stop button when the final %s', async (_case, last) => {
+    vi.mocked(api.sttPolish).mockClear()
+    polishTo('Tidy.')
+    const t = await mount({ draft: 'Hi', polish: true })
+    t.partial('One.', { parts: ['One.'], finals: 1 })
+    t.partial('One. Foo bar.', { parts: ['One.', 'Foo bar.'], finals: 1 })
+    t.stop()
+    act(() => { (fx.captured.opts as Opts).onCaptureStop?.() })
+    // The socket's last final, then its close, which adds an empty trailing part.
+    t.segmentFinal(`One. ${last}`, { parts: ['One.', last], finals: 2 })
+    t.final(`One. ${last}`, { parts: ['One.', last, ''], finals: 3 })
+    expect(t.inputRef.current).toBe(`Hi One. ${last}`)
+    await settlePolish()
+    expect(api.sttPolish).toHaveBeenCalledExactlyOnceWith(`One. ${last}`)
+    expect(t.inputRef.current).toBe('Hi Tidy.')
+  })
+
+  it('does not polish over words the user edited after the stop button', async () => {
+    vi.mocked(api.sttPolish).mockClear()
+    const t = await mount({ draft: 'Hi', polish: true })
+    t.partial('foo')
+    t.stop()
+    act(() => { (fx.captured.opts as Opts).onCaptureStop?.() })
+    t.type('Hi food', { start: 7, end: 7 })
+    t.final('foo')
+    await settlePolish()
+    expect(api.sttPolish).not.toHaveBeenCalled()
+    expect(t.inputRef.current).toBe('Hi food')
+  })
+
   it('keeps the capture unedited when the polish rewrites the final, and the endpoint still sends', async () => {
     polishTo('Foo.')
     const t = await mount({ draft: 'Hi', polish: true })
