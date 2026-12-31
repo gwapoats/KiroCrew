@@ -150,10 +150,13 @@ def _relay(listing: dict, *, stub: str = "stub-1") -> dict:
     backend = SimpleNamespace(
         pool_key=SimpleNamespace(server_name="searxng"),
         _served_tool_surfaces={},
+        _stale_tools={},
         _apps_declared_uris={},
         _audit_visibility_withhold=lambda pending, hidden: None,
     )
-    pending = SimpleNamespace(stub_uuid=stub, method="tools/list", list_paginated=False)
+    pending = SimpleNamespace(
+        stub_uuid=stub, method="tools/list", cancelled=False, list_paginated=False
+    )
     msg = {"jsonrpc": "2.0", "id": 7, "result": listing}
     delivered_later = asyncio.run(
         backend_mcp_apps._maybe_intercept_ui_result(backend, pending, msg)
