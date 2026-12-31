@@ -606,7 +606,10 @@ export function useComposerVoice(host: ComposerVoiceHost) {
       const before = spanRef.current
       const result = dispatchSpan({ type: 'final', parts, session: transcriptSession })
       const write = result.write
-      const fresh = before.owned && !before.appendDisarmed
+      // The words are still the dictation's own unless this final found them edited. The
+      // stop button does not change that: it only keeps later words from being appended.
+      const ownsWords = !!before.owned && !result.edited
+      const fresh = ownsWords
         ? joinTranscript([...parts.parts].slice(before.shown))
         : write?.text ?? ''
       if (!write && !fresh) return
@@ -614,8 +617,8 @@ export function useComposerVoice(host: ComposerVoiceHost) {
       if (!write) noteVoiceWrite(written, fresh)
       composerEpochRef.current += 1
       setPolishError(null)
-      if (sttPolishRef.current && !rawCaptureRef.current && fresh && before.owned && !before.appendDisarmed) {
-        const end = result.dictatedEnd ?? before.owned.write.caret
+      if (sttPolishRef.current && !rawCaptureRef.current && fresh && ownsWords) {
+        const end = result.dictatedEnd ?? before.owned!.write.caret
         polishDictation(fresh, written, end)
       }
       if (releaseSubmitRef.current) setReleaseTick(t => t + 1)
