@@ -30,8 +30,9 @@ PROVIDER_LOCAL = "local"
 # Providers with a live streaming implementation behind this endpoint. `local`
 # re-decodes a rolling window on a resident whisper.cpp model in this process,
 # `apple` streams on-device via SpeechAnalyzer (macOS 26+), and `transcribe`
-# streams from AWS. The default is first.
-_STREAMING_PROVIDERS = (PROVIDER_LOCAL, "apple", "transcribe", "codex")
+# streams from AWS. `openai` re-sends the current sentence to a batch server.
+# The default is first.
+_STREAMING_PROVIDERS = (PROVIDER_LOCAL, "apple", "transcribe", "codex", "openai")
 
 
 def streaming_providers() -> tuple[str, ...]:

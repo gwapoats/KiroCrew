@@ -19,6 +19,7 @@ from pathlib import Path
 from aiohttp import web
 
 from kiro_crew.config.loader import KiroCrewConfig
+from kiro_crew.config.sections_stt import STT_PROVIDER_OPENAI
 from kiro_crew.dashboard.handlers.core_stt_access import (
     _CODE_STT_AUDIO_TOO_LARGE,
     _CODE_STT_FAILED,
@@ -310,6 +311,28 @@ _POLISH_PROMPT = (
 )
 
 
+async def _polish_on_speech_server(original: str, cfg: KiroCrewConfig) -> web.Response:
+    """Tidy *original* on the ``openai`` provider's own server, and nowhere else.
+
+    That server already heard the audio, so the text reaches no new party. Its cleanup
+    may change words (drop fillers, settle a spoken self-correction), which the
+    word-for-word check on the background model's reply exists to refuse, so that check
+    does not apply here. A failure keeps the transcript and never tries another model.
+    """
+    from kiro_crew.security import redact_credentials, redact_exfiltration_urls
+    from kiro_crew.stt.openai_compat import SttRequestError, clean_text
+
+    try:
+        candidate = await clean_text(original, cfg.stt)
+    except SttRequestError as exc:
+        logger.info("Transcript cleanup skipped: %s", exc.code)
+        candidate = ""
+    text = redact_credentials(redact_exfiltration_urls(candidate)[0])[0] or original
+    return web.json_response(
+        {"ok": True, "changed": text != original, "text": text, "original": original}
+    )
+
+
 async def api_stt_polish(request: web.Request) -> web.Response:
     """POST /api/stt/polish — fix punctuation and mis-hearings in a finished transcript.
 
@@ -361,6 +384,8 @@ async def api_stt_polish(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "code": "bad_request"}, status=400)
     if len(original) > _POLISH_MAX_CHARS:
         return web.json_response({"ok": False, "code": "stt_polish_too_long"}, status=413)
+    if cfg.stt.provider == STT_PROVIDER_OPENAI:
+        return await _polish_on_speech_server(original, cfg)
     state = request.app.get("state")
     sessions = getattr(state, "sessions", None)
     if sessions is None:

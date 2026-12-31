@@ -34,6 +34,34 @@ async def run_codex_session(
     )
 
 
+async def run_openai_session(
+    ws: web.WebSocketResponse,
+    cfg: KiroCrewConfig,
+    request: web.Request,
+    caller: str,
+) -> None:
+    """Stream from a server that takes whole recordings, one sentence at a time."""
+    from kiro_crew.dashboard import stt_stream
+
+    with stt_stream._audited_setup(caller):
+        # Imported here: it needs numpy, which the gateway must be able to boot without.
+        from kiro_crew.stt.openai_stream import SESSION_ERROR_CODES, StreamingSession
+
+        session = StreamingSession(cfg.stt)
+        endpointer = stt_stream._build_endpointer(ws, cfg, request)
+    await stt_stream._drive_helper_session(
+        ws,
+        caller,
+        session,
+        endpointer,
+        start_failure_code=lambda: (
+            session.failure.code if session.failure else stt_stream._CODE_SESSION_FAILED
+        ),
+        label="openai",
+        relayed_codes=stt_stream.RELAYED_SESSION_ERROR_CODES | SESSION_ERROR_CODES,
+    )
+
+
 async def _run_registered_session(
     ws: web.WebSocketResponse,
     cfg: KiroCrewConfig,

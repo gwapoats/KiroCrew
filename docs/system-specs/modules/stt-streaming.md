@@ -4,7 +4,7 @@
 
 Live speech-to-text for the dashboard composer. The browser streams 16 kHz mono Int16 PCM over a WebSocket and the server relays partial hypotheses, one or more final transcripts, and (when enabled) an auto-submit signal.
 
-Four recognisers implement streaming (`stt_stream._STREAMING_PROVIDERS`): `local` processes audio in this process, `apple` processes it on-device, `transcribe` sends it to AWS Transcribe Streaming, and `codex` adapts Codex's experimental voice transport. `openai` is batch-only: it uploads each finished recording to an OpenAI-compatible server ([OpenAI-compatible server](#openai-compatible-server-openai)). The last selectable value, `off`, is not a recogniser: it runs nothing.
+Five recognisers implement streaming (`stt_stream._STREAMING_PROVIDERS`): `local` processes audio in this process, `apple` processes it on-device, `transcribe` sends it to AWS Transcribe Streaming, `codex` adapts Codex's experimental voice transport, and `openai` re-sends the sentence being spoken to an OpenAI-compatible server ([OpenAI-compatible server](#openai-compatible-server-openai)). The last selectable value, `off`, is not a recogniser: it runs nothing.
 
 | `stt.provider` | Where recognition runs | Cost | Precondition |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Four recognisers implement streaming (`stt_stream._STREAMING_PROVIDERS`): `local
 | `apple` | the OS, on-device SpeechAnalyzer | free | macOS 26 or later, and a Swift toolchain to build the helper |
 | `transcribe` | AWS Transcribe Streaming | billed per audio-second | the `voice` extra, and a recorded AWS consent |
 | `codex` | OpenAI through Codex's ChatGPT-authenticated WebRTC transport | account-dependent usage and limits | Codex adapter (`@agentclientprotocol/codex-acp`, or `CODEX_PATH`) with voice access, ChatGPT login, and the `voice-codex` extra (`aiortc`) |
-| `openai` | the server in `stt.openai_base_url`, batch only | the server's | `stt.openai_base_url` and `stt.openai_model`; `https`, or `http` to a loopback IP |
+| `openai` | the server in `stt.openai_base_url` | the server's | `stt.openai_base_url` and `stt.openai_model`; `https`, or `http` to a loopback IP |
 | `off` | nowhere | free | none. Every speech path answers `stt_disabled`, exactly as `stt.enabled = false` does; the live socket returns a `stt_streaming_disabled` error frame because `off` is not in `_STREAMING_PROVIDERS`. Also the value an unknown stored provider degrades to ([Legacy provider values](#legacy-provider-values)) |
 
 The batch path at `POST /api/stt/transcribe` (`transcribe.transcribe_audio`)
@@ -2028,10 +2028,24 @@ subtag of `stt.language_code`, omitted for `auto`) and `prompt`
   client does not read proxy variables.
 - **Bounds.** At most 25 MB is uploaded and 1 MB of answer read; `stt.timeout_secs`
   bounds the whole request and the connect phase gets at most 10 s.
-- **Streaming.** Not in `_STREAMING_PROVIDERS`. The composer records the whole
-  utterance and uploads it (`sttCanStream`), Settings hides the streaming switch,
-  and `/api/ws/stt` answers `stt_streaming_disabled`. `batch_duration_cap_secs` is
-  `None`: the server bounds the length and fails loudly.
+- **Batch length.** `batch_duration_cap_secs` is `None`: the server bounds the length
+  and fails loudly.
+- **Streaming.** `stt/openai_stream.py`, driven by `_drive_helper_session`. The server
+  only takes whole recordings, so the session cuts the audio into sentences: at
+  `stt.silence_ms` of quiet, at a 200 ms gap once a sentence passes 12 s, and at 28 s
+  regardless. The current sentence is sent again every `stt.partial_interval_ms` as a
+  `partial`; an ended one is sent once more as its `final`, unless the last partial
+  already heard all of it. One request is in flight at a time. A final is tried three
+  times, then falls back to the sentence's last partial, and only a sentence with
+  neither ends the session with a `stt_openai_*` code. Audio in which nothing rises
+  above the room's noise floor is never sent, because recognisers invent text for it.
+  These requests add the form field `postprocess=off`, which asks a relay that tidies
+  transcripts not to; other servers ignore it.
+- **Cleanup.** With `stt.polish` on, `/api/stt/polish` posts `{"text"}` to
+  `<stt.openai_base_url>/text/cleanup` and reads `text` back, instead of asking the
+  background model. That route is not part of the OpenAI API. It may change words, so
+  the word-for-word check does not apply; any failure, a 404 included, keeps the
+  transcript and asks no other model.
 
 A failure raises `SttRequestError`; `transcribe_audio` logs it, keeps it for
 `last_failure()` and returns `None`, so channel adapters still see `None`. The
