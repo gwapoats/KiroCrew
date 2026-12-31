@@ -1611,15 +1611,13 @@ Five properties, each with a test:
   on -- the capture generation and not just the epoch, because a new `start()` clears
   the notice and bumps the capture generation but does not bump the epoch.
 
-- **Not applied to a manually-stopped stream, which is a known gap.** After a manual
-  stop the partial route (not the delivery route) is what turns the last hypothesis
-  into the real transcript, and it keeps firing while the socket drains -- so there is
-  no "this one is final" signal to polish against, and polishing a mid-drain
-  hypothesis would be overwritten by the next partial. The falling edge of
-  `useVoiceInput`'s `streamDraining` is the signal a fix would use; wiring it is a
-  change to the streaming path rather than to this feature, so it is recorded here
-  rather than guessed at. A manually-stopped stream therefore delivers an unpolished
-  transcript even with the setting on.
+- **Applied after a manual stop too.** Partials keep arriving while the socket drains,
+  so none of them is polished: the close-time final is the signal, and it reaches
+  `useComposerVoice`'s stream delivery whether or not the stop button ended the capture.
+  Stopping disarms appending, which is not an edit, so the final's words are still
+  polished when the span owned them and `result.edited` is false. Words the user changed
+  after the stop are left alone. A send during the capture ends the dictation, so that
+  text goes out unpolished.
 
 - **Never overwrites the user.** `useComposerVoice.polishDictation` rewrites only the
   span it wrote itself, and only while the composer value is still byte-identical to
